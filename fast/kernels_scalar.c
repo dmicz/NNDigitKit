@@ -12,6 +12,10 @@
 #include "nn.h"
 #include <math.h>
 
+#if defined(_MSC_VER)
+#define restrict __restrict
+#endif
+
 #ifndef NN_KNAME
 #define NN_KNAME scalar
 #endif

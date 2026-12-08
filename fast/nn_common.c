@@ -10,9 +10,63 @@
 #include <windows.h>
 #else
 #include <time.h>
+#include <unistd.h>
 #endif
 
 int nn_threads = 1;
+
+/* ----------------------------------------------------------- CPU features */
+
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#include <intrin.h>
+static void cpuid(int leaf, int sub, unsigned r[4]) {
+	int t[4];
+	__cpuidex(t, leaf, sub);
+	for (int i = 0; i < 4; i++) r[i] = (unsigned)t[i];
+}
+static unsigned long long xgetbv0(void) { return _xgetbv(0); }
+#define NN_X86_CPUID 1
+#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
+#include <cpuid.h>
+static void cpuid(int leaf, int sub, unsigned r[4]) { __cpuid_count(leaf, sub, r[0], r[1], r[2], r[3]); }
+static unsigned long long xgetbv0(void) {
+	unsigned lo, hi;
+	__asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
+	return ((unsigned long long)hi << 32) | lo;
+}
+#define NN_X86_CPUID 1
+#endif
+
+int nn_cpu_supports(const char* f) {
+#ifdef NN_X86_CPUID
+	unsigned r1[4], r7[4] = { 0, 0, 0, 0 }, r0[4];
+	cpuid(0, 0, r0);
+	cpuid(1, 0, r1);
+	if (r0[0] >= 7) cpuid(7, 0, r7);
+	const int osxsave = (r1[2] >> 27) & 1;
+	const unsigned long long xcr0 = osxsave ? xgetbv0() : 0;
+	const int os_avx = (xcr0 & 0x6) == 0x6;          /* XMM + YMM state */
+	const int os_avx512 = (xcr0 & 0xe6) == 0xe6;     /* + opmask, ZMM_Hi256, Hi16_ZMM */
+	if (!strcmp(f, "fma")) return os_avx && ((r1[2] >> 12) & 1);
+	if (!strcmp(f, "avx2")) return os_avx && ((r7[1] >> 5) & 1);
+	if (!strcmp(f, "avx512f")) return os_avx512 && ((r7[1] >> 16) & 1);
+	return 0;
+#else
+	(void)f;
+	return 0;
+#endif
+}
+
+int nn_cpu_count(void) {
+#if defined(_WIN32)
+	SYSTEM_INFO si;
+	GetSystemInfo(&si);
+	return (int)si.dwNumberOfProcessors;
+#else
+	long n = sysconf(_SC_NPROCESSORS_ONLN);
+	return n > 0 ? (int)n : 1;
+#endif
+}
 
 /* --------------------------------------------------------------- memory */
 

@@ -5,14 +5,7 @@
 #define NN_KNAME avx2
 #define NN_KDESC "AVX2+FMA intrinsics, register-blocked 3x4/4x3/4x3 GEMM tiles"
 
-static int avx2_available(void) {
-#if defined(__GNUC__)
-	__builtin_cpu_init();
-	return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
-#else
-	return 1;
-#endif
-}
+static int avx2_available(void) { return nn_cpu_supports("avx2") && nn_cpu_supports("fma"); }
 #define NN_KAVAILABLE avx2_available
 
 #define VEC __m256

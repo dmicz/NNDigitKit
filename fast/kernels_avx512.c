@@ -5,14 +5,7 @@
 #define NN_KNAME avx512
 #define NN_KDESC "AVX-512F intrinsics, register-blocked 4x6/4x4/6x4 GEMM tiles"
 
-static int avx512_available(void) {
-#if defined(__GNUC__)
-	__builtin_cpu_init();
-	return __builtin_cpu_supports("avx512f");
-#else
-	return 1;
-#endif
-}
+static int avx512_available(void) { return nn_cpu_supports("avx512f") && nn_cpu_supports("fma"); }
 #define NN_KAVAILABLE avx512_available
 
 #define VEC __m512

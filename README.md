@@ -79,6 +79,20 @@ difference ~1e-5). See [BENCHMARKS.md](BENCHMARKS.md) for results.
 `--threads N` splits the SIMD/BLAS kernels across cores (OpenMP); it only kicks
 in when a kernel call is big enough to benefit.
 
+### In the GUI
+
+The config window now has a **Compute backend** section. Pick `original` to run
+the original `sgd()`, or any fast-engine backend your CPU supports (detected at
+run time, defaulting to the fastest), plus a thread count. The output and the
+saved `multilayer-perceptron.bin` are the same either way. With the default
+settings, 30 epochs take about 3 s instead of about 85 s.
+
+![backend selection](docs/gui-backends.png)
+
+The Visual Studio project builds the new sources (AVX2/AVX-512 files get their
+own `/arch` flags, and OpenMP is enabled). On Linux/macOS, `make gui` builds the
+same GUI against the system GLFW (`apt install libglfw3-dev` / `brew install glfw`).
+
 ### Building (Linux / macOS)
 
 ```
@@ -87,6 +101,7 @@ make test                 # correctness tests
 make CUDA=1 BUILD=build-cuda      # + CUDA backend (needs nvcc)
 make CUDA_EMU=1           # CUDA backend on a CPU emulator, for testing without a GPU
 make CROSS=aarch64        # ARM64 Linux cross build (run under qemu-aarch64)
+make gui                  # the ImGui app -> build/nndigitkit
 ```
 
 On a Mac with Apple Silicon `make` picks the `neon` and Accelerate-backed `blas`

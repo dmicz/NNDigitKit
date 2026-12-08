@@ -130,7 +130,34 @@ ifneq ($(filter x86_64 amd64,$(ARCH)),)
   ORIG_CFLAGS += -mavx2 -mfma
 endif
 
-.PHONY: all clean test
+# ------------------------------------------------------------------ GUI
+# The ImGui front end (main.c) on Linux/macOS with the system GLFW
+# (apt install libglfw3-dev / brew install glfw).  `make gui` -> build/nndigitkit
+IMGUI_SRC := include/cimgui/cimgui.cpp $(addprefix include/cimgui/imgui/,imgui.cpp imgui_draw.cpp \
+             imgui_tables.cpp imgui_widgets.cpp imgui_demo.cpp imgui_impl_glfw.cpp imgui_impl_opengl3.cpp)
+IMGUI_OBJ := $(IMGUI_SRC:%.cpp=$(BUILD)/gui/%.o)
+GUI_C_OBJ := $(addprefix $(BUILD)/gui/,main.o gl.o $(ORIG_SRC:.c=.o))
+ifeq ($(UNAME_S),Darwin)
+  GUI_LIBS := $(shell pkg-config --libs glfw3 2>/dev/null || echo -lglfw) -framework OpenGL
+else
+  GUI_LIBS := $(shell pkg-config --libs glfw3 2>/dev/null || echo -lglfw) -lGL -ldl
+endif
+
+$(BUILD)/gui/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) -O2 -Iinclude -Iinclude/cimgui -Iinclude/cimgui/imgui -DIMGUI_IMPL_API='extern "C"' -w -c $< -o $@
+
+$(BUILD)/gui/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -std=gnu11 -Iinclude -Ifast $(filter -DNN_%,$(CFLAGS)) -include bench/baseline_compat.h \
+		$(if $(filter x86_64 amd64,$(ARCH)),-mavx2 -mfma) -w -c $< -o $@
+
+$(BUILD)/nndigitkit: $(GUI_C_OBJ) $(IMGUI_OBJ) $(ENGINE_OBJ)
+	$(CXX) $(LDFLAGS) $^ -o $@ $(LDLIBS) $(GUI_LIBS)
+
+gui: $(BUILD)/nndigitkit
+
+.PHONY: all clean test gui
 all: $(BUILD)/nnbench $(BUILD)/nntest $(if $(filter x86_64 amd64,$(ARCH)),$(BUILD)/baseline)
 
 $(BUILD)/%.o: fast/%.c fast/nn.h
@@ -141,10 +168,9 @@ $(BUILD)/kernels_scalar.o: fast/kernels_scalar.c fast/nn.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(NOVEC) -c $< -o $@
 
-$(BUILD)/kernels_autovec.o: fast/kernels_scalar.c fast/nn.h
+$(BUILD)/kernels_autovec.o: fast/kernels_autovec.c fast/kernels_scalar.c fast/nn.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(NATIVE) $(AUTOVEC) -DNN_KNAME=autovec \
-		-DNN_KDESC='"compiler auto-vectorised C (-march=native, reassociation allowed)"' -c $< -o $@
+	$(CC) $(CFLAGS) $(NATIVE) $(AUTOVEC) -c $< -o $@
 
 $(BUILD)/kernels_avx2.o: fast/kernels_avx2.c fast/kernels_simd.inc fast/nn.h
 	@mkdir -p $(dir $@)

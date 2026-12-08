@@ -5,6 +5,10 @@
 #include "../linalg/vector.h"
 #include "../multilayer_perceptron.h"
 
+/* file-scope forward declaration: the headers include each other, so the
+ * struct may not be defined yet when the prototypes below are seen */
+struct MultilayerPerceptron;
+
 struct LabeledData {
 	struct Vector* images;
 	char* labels;

@@ -138,6 +138,12 @@ void nn_trainer_step(nn_trainer* t, const int* indices, int B);
 void nn_trainer_sync(nn_trainer* t);
 
 /* ------------------------------------------------------------- helpers */
+
+/* Run-time CPU feature check ("avx2", "fma", "avx512f"); checks both the CPU
+ * and that the OS saves the wider registers.  0 on non-x86. */
+int nn_cpu_supports(const char* feature);
+/* Number of logical processors. */
+int nn_cpu_count(void);
 void* nn_alloc(size_t bytes);    /* aligned, zeroed */
 void  nn_free(void* p);
 double nn_now(void);             /* seconds, monotonic */
