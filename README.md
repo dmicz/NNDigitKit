@@ -10,6 +10,7 @@ NNDigitKit is a digit recognition system designed to analyze 28x28 monochrome im
 - [Building](#building)
 - [Usage](#usage)
 - [Fast engine & benchmarks](#fast-engine--benchmarks)
+- [Challenge: Fashion-MNIST speedrun](CHALLENGE.md)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -102,6 +103,20 @@ bench/run_benchmarks.sh [--with-original]                      # full benchmark 
 ```
 
 Models are saved and loaded in the same `.bin` format as the GUI build.
+
+### Challenge: the Fashion-MNIST speedrun
+
+Bored of digits? [CHALLENGE.md](CHALLENGE.md) swaps MNIST for Fashion-MNIST
+(clothes instead of digits, same file format) and asks: how fast can you get
+the original network to 85% / 87% / 88% test accuracy? The original code needs
+about 52 s for bronze, and the par times here are 0.65 s, 3.7 s and 17.5 s.
+89% is unsolved.
+
+```
+datasets/get_fashion_mnist.sh
+challenge/speedrun.sh bronze --layers 784,30,10 --batch 20 --lr 2
+build/nnbench --data datasets/fashion --layers 784,100,10 --lr 1 --target 0.85 --show 8 --confusion
+```
 
 ## Contributing
 

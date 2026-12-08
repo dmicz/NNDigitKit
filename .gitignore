@@ -367,3 +367,6 @@ FodyWeavers.xsd
 # headless builds (Makefile)
 /build/
 /build-*/
+
+# downloaded datasets (datasets/get_*.sh)
+/datasets/*/*.idx?-ubyte
