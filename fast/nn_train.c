@@ -213,7 +213,12 @@ static void cpu_step(nn_trainer* t, const int* idx, int B) {
 	}
 }
 
+static void invalidate(nn_trainer* t) {
+	if (t->k && t->k->invalidate) t->k->invalidate();
+}
+
 void nn_trainer_step(nn_trainer* t, const int* indices, int B) {
+	invalidate(t);
 #ifdef NN_HAVE_CUDA
 	if (t->cuda) {
 		nn_cuda_step(t->cuda, indices, B, t->cfg.learning_rate);
@@ -224,6 +229,7 @@ void nn_trainer_step(nn_trainer* t, const int* indices, int B) {
 }
 
 void nn_trainer_epoch(nn_trainer* t) {
+	invalidate(t);
 	const int n = t->train->count, B = t->cfg.minibatch;
 	int* perm = t->perm;
 	/* identical to the original shuffle (multilayer_perceptron.c) */
@@ -256,6 +262,7 @@ void nn_trainer_epoch(nn_trainer* t) {
 
 nn_eval_result nn_trainer_evaluate(nn_trainer* t) {
 	nn_eval_result r = { 0, 0.0 };
+	invalidate(t);
 #ifdef NN_HAVE_CUDA
 	if (t->cuda) {
 		r.correct = nn_cuda_evaluate(t->cuda, &r.cost);

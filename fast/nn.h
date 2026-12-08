@@ -94,6 +94,9 @@ typedef struct {
 	/* 0 for fp32 backends; otherwise the relative error to expect (e.g. bf16
 	 * inputs), used by the tests */
 	float reduced_precision;
+	/* optional: forget any data cached about weight matrices (called whenever
+	 * weights may have been changed by something other than upd) */
+	void (*invalidate)(void);
 } nn_kernels;
 
 /* Number of threads kernels may use (1 = single threaded). */

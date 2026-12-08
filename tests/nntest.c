@@ -65,6 +65,7 @@ static void test_kernels(const nn_kernels* K, int threads) {
 				float* D = make(B, np, n, -0.1f, 0.1f);
 				float* Dp = make(B, kp, kp, 5.0f, 6.0f);
 				float* W2 = nn_alloc(sizeof(float) * (size_t)n * kp);
+				if (K->invalidate) K->invalidate(); /* fresh buffers may reuse old addresses */
 				memcpy(W2, W, sizeof(float) * (size_t)n * kp);
 
 				/* fwd */
@@ -118,6 +119,34 @@ static void test_kernels(const nn_kernels* K, int threads) {
 						if (e > err) err = e;
 					}
 				check("upd", K->name, threads, B, n, k, err);
+
+				/* fwd + bwd again with the *updated* weights: backends that cache
+				 * derived copies of W (amx) must serve the new values */
+				K->fwd(B, n, kp, A, kp, W2, kp, bias, Out, np);
+				K->bwd(B, n, kp, D, np, W2, kp, A, kp, Dp, kp);
+				err = 0;
+				for (int i = 0; i < B; i++) {
+					for (int j = 0; j < n; j++) {
+						double z = bias[j], mag = fabs(bias[j]);
+						for (int c = 0; c < k; c++) {
+							z += (double)A[i * kp + c] * W2[j * kp + c];
+							mag += fabs((double)A[i * kp + c] * W2[j * kp + c]);
+						}
+						double e = fabs(Out[i * np + j] - sigm(z)) / (1e-6 + rel * mag);
+						if (e > err) err = e;
+					}
+					for (int c = 0; c < k; c++) {
+						double s2 = 0, mag = 0;
+						for (int j = 0; j < n; j++) {
+							s2 += (double)D[i * np + j] * W2[j * kp + c];
+							mag += fabs((double)D[i * np + j] * W2[j * kp + c]);
+						}
+						double a = A[i * kp + c];
+						double e = fabs(Dp[i * kp + c] - s2 * a * (1 - a)) / (1e-7 + rel * mag);
+						if (e > err) err = e;
+					}
+				}
+				check("fwd/bwd after upd", K->name, threads, B, n, k, err);
 
 				nn_free(A); nn_free(W); nn_free(bias); nn_free(Out); nn_free(D); nn_free(Dp); nn_free(W2);
 				cases++;

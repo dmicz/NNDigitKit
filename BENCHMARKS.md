@@ -54,11 +54,11 @@ about 1e-5.
 | autovec | 1 | 0.232 | 12.2x | 0.0289 | 0.9x | 94.90% (5) |
 | avx2 | 4 | 0.147 | 19.3x | 0.0139 | 1.9x | 94.59% (5) |
 | avx2 | 1 | 0.129 | 21.9x | 0.0118 | 2.2x | 94.59% (5) |
-| amx | 1 | 0.129 | 22.0x | 0.0090 | 2.9x | 94.49% (5) |
 | blas | 4 | 0.126 | 22.4x | 0.0135 | 1.9x | 94.65% (5) |
-| amx | 4 | 0.122 | 23.3x | 0.0089 | 2.9x | 94.49% (5) |
 | blas | 1 | 0.104 | 27.2x | 0.0169 | 1.5x | 94.65% (5) |
 | avx512 | 4 | 0.099 | 28.8x | 0.0256 | 1.0x | 94.94% (5) |
+| amx | 4 | 0.097 | 29.1x | 0.0074 | 3.5x | 94.49% (5) |
+| amx | 1 | 0.095 | 29.9x | 0.0059 | 4.4x | 94.49% (5) |
 | avx512 | 1 | 0.094 | 30.1x | 0.0101 | 2.6x | 94.94% (5) |
 
 ### B: 784,100,10, mini-batch 10
@@ -70,10 +70,10 @@ about 1e-5.
 | autovec | 1 | 0.755 | 12.4x | 0.0835 | 0.8x | 95.32% (3) |
 | avx2 | 4 | 0.415 | 22.6x | 0.0231 | 3.0x | 94.86% (3) |
 | avx2 | 1 | 0.314 | 29.9x | 0.0255 | 2.7x | 94.86% (3) |
-| amx | 1 | 0.288 | 32.7x | 0.0104 | 6.6x | 94.99% (3) |
-| amx | 4 | 0.282 | 33.3x | 0.0116 | 5.9x | 94.99% (3) |
 | avx512 | 4 | 0.266 | 35.4x | 0.0132 | 5.2x | 94.88% (3) |
+| amx | 4 | 0.235 | 40.1x | 0.0111 | 6.2x | 94.99% (3) |
 | blas | 1 | 0.234 | 40.1x | 0.0229 | 3.0x | 95.11% (3) |
+| amx | 1 | 0.231 | 40.7x | 0.0079 | 8.6x | 94.99% (3) |
 | avx512 | 1 | 0.222 | 42.3x | 0.0190 | 3.6x | 94.88% (3) |
 | blas | 4 | 0.208 | 45.2x | 0.0200 | 3.4x | 95.11% (3) |
 
@@ -88,10 +88,10 @@ about 1e-5.
 | avx2 | 1 | 0.856 | 33.3x | 0.0631 | 3.5x | 89.25% (2) |
 | avx512 | 1 | 0.687 | 41.6x | 0.0590 | 3.7x | 89.25% (2) |
 | blas | 4 | 0.682 | 41.9x | 0.0339 | 6.4x | 89.25% (2) |
-| amx | 4 | 0.478 | 59.7x | 0.0318 | 6.9x | 89.31% (2) |
 | avx2 | 4 | 0.438 | 65.2x | 0.0348 | 6.3x | 89.25% (2) |
-| amx | 1 | 0.434 | 65.7x | 0.0142 | 15.3x | 89.31% (2) |
+| amx | 1 | 0.332 | 86.1x | 0.0161 | 13.5x | 89.31% (2) |
 | avx512 | 4 | 0.321 | 88.9x | 0.0350 | 6.2x | 89.25% (2) |
+| amx | 4 | 0.308 | 92.6x | 0.0195 | 11.2x | 89.31% (2) |
 
 ### D: 784,1000,1000,10, mini-batch 100
 
@@ -105,9 +105,9 @@ about 1e-5.
 | avx512 | 1 | 5.070 | 51.6x | 0.3221 | 10.9x | 9.80% (1) |
 | blas | 4 | 2.887 | 90.6x | 0.2443 | 14.4x | 9.80% (1) |
 | avx2 | 4 | 2.803 | 93.3x | 0.2050 | 17.2x | 9.80% (1) |
-| amx | 1 | 2.544 | 102.8x | 0.0787 | 44.8x | 9.80% (1) |
-| amx | 4 | 2.205 | 118.5x | 0.0553 | 63.8x | 9.80% (1) |
 | avx512 | 4 | 2.169 | 120.5x | 0.2223 | 15.9x | 9.80% (1) |
+| amx | 1 | 1.396 | 187.2x | 0.0591 | 59.7x | 9.80% (2) |
+| amx | 4 | 0.958 | 272.8x | 0.0415 | 84.9x | 9.80% (2) |
 
 ## What made the difference
 
@@ -135,15 +135,19 @@ about 1e-5.
    of work, less than starting a thread team and moving W between cores costs.
    Kernels only go parallel above ~1M multiply-adds per call, so small configs
    run single-threaded even with `--threads 4`.
-5. **AMX (`amx`).** Sapphire Rapids' tile unit does a 16×16×32 bf16
-   multiply-accumulate per instruction. The AMX GEMM core runs at about
-   **890 GFLOP/s on one core**, roughly 7× AVX-512, and evaluation of D is
-   45–64× faster than the original. End-to-end training gains are smaller
-   because W changes every batch and has to be re-packed into bf16 VNNI layout
-   twice per batch. That packing currently costs more than the GEMM itself; see
-   *Next steps*. AMX rounds GEMM inputs to bf16 (weights and accumulation stay
-   fp32), so it's tested on reaching the same accuracy as the original rather
-   than on matching weights.
+5. **AMX (`amx`, up to ~270× on D).** Sapphire Rapids' tile unit does a
+   16×16×32 bf16 multiply-accumulate per instruction. The AMX GEMM core runs at
+   about **890 GFLOP/s on one core**, roughly 7× AVX-512. The hard part is that
+   W changes every batch and AMX wants it in two different packed bf16 layouts
+   (W for backprop, Wᵀ for the forward pass). Re-packing from fp32 every batch
+   cost more than the GEMMs, so the update kernel now writes both packed copies
+   in the same pass that writes the new fp32 W. It works one 32×32 block at a
+   time through a 4 KB L1 buffer, and the next forward/backward pass reuses the
+   copies. That took D from 2.5 s to 1.3 s per epoch on one core. AMX rounds
+   GEMM inputs to bf16 (weights and accumulation stay fp32), so it's tested on
+   reaching the same accuracy as the original rather than on matching weights.
+   On the small configs it is no faster than AVX-512, because a batch of 10
+   fills less than a single 16-row tile.
 
 ## Not measured here
 
@@ -160,7 +164,7 @@ about 1e-5.
 
 ## Next steps
 
-* AMX: have the update kernel emit the bf16 packed copies of W while it writes
-  W, instead of re-reading 3 MB of fp32 weights twice per batch.
+* AMX: run the forward GEMM's epilogue (bias + sigmoid) straight out of the
+  tiles as the update does, and keep activations in bf16 between layers.
 * Fuse the forward and update passes for tiny networks so the GUI default
   config can use more than one core.
