@@ -50,6 +50,8 @@ static void test_kernels(const nn_kernels* K, int threads) {
 	static const int ks[] = { 1, 3, 10, 16, 30, 33, 100, 784 };
 	nn_threads = threads;
 	if (K->set_threads) K->set_threads(threads);
+	/* fp32 kernels must agree to ~float rounding; bf16 kernels to bf16 rounding */
+	const double rel = K->reduced_precision > 0 ? K->reduced_precision : 2e-6;
 	int cases = 0;
 	for (size_t bi = 0; bi < sizeof Bs / sizeof *Bs; bi++)
 		for (size_t ni = 0; ni < sizeof ns / sizeof *ns; ni++)
@@ -75,7 +77,7 @@ static void test_kernels(const nn_kernels* K, int threads) {
 							z += (double)A[i * kp + c] * W[j * kp + c];
 							mag += fabs((double)A[i * kp + c] * W[j * kp + c]);
 						}
-						double e = fabs(Out[i * np + j] - sigm(z)) / (1e-6 + 2e-6 * mag);
+						double e = fabs(Out[i * np + j] - sigm(z)) / (1e-6 + rel * mag);
 						if (e > err) err = e;
 					}
 					for (int j = n; j < np; j++)
@@ -95,7 +97,7 @@ static void test_kernels(const nn_kernels* K, int threads) {
 						}
 						double a = A[i * kp + c];
 						double ref = s * a * (1 - a);
-						double e = fabs(Dp[i * kp + c] - ref) / (1e-7 + 2e-6 * mag);
+						double e = fabs(Dp[i * kp + c] - ref) / (1e-7 + rel * mag);
 						if (c >= k && Dp[i * kp + c] != 0.0f) e = 1e9;
 						if (e > err) err = e;
 					}
@@ -111,7 +113,7 @@ static void test_kernels(const nn_kernels* K, int threads) {
 							s += (double)D[i * np + j] * A[i * kp + c];
 							mag += fabs((double)D[i * np + j] * A[i * kp + c]);
 						}
-						double e = fabs(W2[j * kp + c] - s) / (1e-7 + 2e-6 * mag);
+						double e = fabs(W2[j * kp + c] - s) / (1e-7 + rel * mag);
 						if (c >= k && W2[j * kp + c] != 0.0f) e = 1e9;
 						if (e > err) err = e;
 					}
@@ -197,6 +199,33 @@ static void test_against_original(const char* const* backends, int nb) {
 		nn_trainer_sync(t);
 		double mw;
 		double d = model_diff(&m, &orig, &mw);
+		if (K && K->reduced_precision > 0) {
+			/* bf16 inputs: the trajectory legitimately diverges, so compare what
+			 * matters -- test accuracy of the trained networks */
+			nn_model om;
+			nn_model_create(&om, L, sizes);
+			for (int l = 0; l < L - 1; l++) {
+				for (int j = 0; j < sizes[l + 1]; j++) {
+					memcpy(om.W[l] + (size_t)j * om.ld[l], orig.weights[l].elements[j], sizeof(float) * sizes[l]);
+					om.b[l][j] = orig.biases[l].elements[j];
+				}
+			}
+			int ca = 0, cb = 0;
+			const int NEVAL = 2000;
+			for (int i = 0; i < NEVAL; i++) {
+				ca += nn_predict(&om, test.images + (size_t)i * test.ld, NULL) == test.labels[i];
+				cb += nn_predict(&m, test.images + (size_t)i * test.ld, NULL) == test.labels[i];
+			}
+			int ok = abs(ca - cb) <= NEVAL * 3 / 100;
+			printf("  %-8s vs original after %d epochs on %d samples: max |dW| = %.2e (reduced precision); "
+				"test accuracy %.2f%% vs original %.2f%% %s\n",
+				backends[bi], EPOCHS, NTRAIN, d, 100.0 * cb / NEVAL, 100.0 * ca / NEVAL, ok ? "ok" : "FAIL");
+			if (!ok) failures++;
+			nn_model_free(&om);
+			nn_trainer_free(t);
+			nn_model_free(&m);
+			continue;
+		}
 		/* the original takes sigmoid'(z) via exp(z) again in double; we use a(1-a)
 		 * in float, and sum in a different order -> expect ~1e-4 drift after
 		 * 400 SGD steps, not more. */
@@ -222,7 +251,10 @@ int main(int argc, char** argv) {
 	int n;
 	const nn_kernels* const* all = nn_all_kernels(&n);
 	printf("[kernels vs double-precision reference]\n");
+	/* NNTEST_ONLY=name restricts the run to one backend */
+	const char* only = getenv("NNTEST_ONLY");
 	for (int i = 0; i < n; i++) {
+		if (only && strcmp(only, all[i]->name) != 0) continue;
 		if (all[i]->available && !all[i]->available()) {
 			printf("  %-8s skipped (not supported on this CPU)\n", all[i]->name);
 			continue;
@@ -236,9 +268,10 @@ int main(int argc, char** argv) {
 	printf("[fast engine vs original multilayer_perceptron.c]\n");
 	const char* names[16];
 	int nb = 0;
-	for (int i = 0; i < n && nb < 15; i++) names[nb++] = all[i]->name;
+	for (int i = 0; i < n && nb < 15; i++)
+		if (!only || strcmp(only, all[i]->name) == 0) names[nb++] = all[i]->name;
 #ifdef NN_HAVE_CUDA
-	names[nb++] = "cuda";
+	if (!only || strcmp(only, "cuda") == 0) names[nb++] = "cuda";
 #endif
 	test_against_original(names, nb);
 #else

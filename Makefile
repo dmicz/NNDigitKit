@@ -70,6 +70,13 @@ ifneq ($(filter x86_64 amd64 i686,$(ARCH)),)
   ENGINE  += kernels_avx2 kernels_avx512
   CFLAGS  += -DNN_HAVE_X86
   NATIVE  := -march=native
+  # Intel AMX needs GCC >= 11 / Clang >= 12; checked at runtime too
+  AMX_FLAGS := -mamx-tile -mamx-bf16 -mavx512f -mavx512bf16 -mavx512bw -mavx512vl
+  HAVE_AMX_CC := $(shell echo 'int main(void){return 0;}' | $(CC) $(AMX_FLAGS) -x c - -o /dev/null 2>/dev/null && echo 1)
+  ifeq ($(UNAME_S)$(HAVE_AMX_CC),Linux1)
+    ENGINE  += kernels_amx
+    CFLAGS  += -DNN_HAVE_AMX
+  endif
 endif
 ifneq ($(filter aarch64 arm64,$(ARCH)),)
   ENGINE  += kernels_neon
@@ -146,6 +153,10 @@ $(BUILD)/kernels_avx2.o: fast/kernels_avx2.c fast/kernels_simd.inc fast/nn.h
 $(BUILD)/kernels_avx512.o: fast/kernels_avx512.c fast/kernels_simd.inc fast/nn.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -mavx512f -mfma -c $< -o $@
+
+$(BUILD)/kernels_amx.o: fast/kernels_amx.c fast/nn.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(AMX_FLAGS) -c $< -o $@
 
 $(BUILD)/kernels_neon.o: fast/kernels_neon.c fast/kernels_simd.inc fast/nn.h
 	@mkdir -p $(dir $@)

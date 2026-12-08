@@ -91,6 +91,9 @@ typedef struct {
 	void (*upd)(int B, int n, int kp, const float* D, int ldd, const float* A, int lda,
 		float* W, int ldw);
 	void (*set_threads)(int n); /* optional */
+	/* 0 for fp32 backends; otherwise the relative error to expect (e.g. bf16
+	 * inputs), used by the tests */
+	float reduced_precision;
 } nn_kernels;
 
 /* Number of threads kernels may use (1 = single threaded). */

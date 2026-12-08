@@ -9,6 +9,7 @@ NNDigitKit is a digit recognition system designed to analyze 28x28 monochrome im
 - [Overview](#overview)
 - [Building](#building)
 - [Usage](#usage)
+- [Fast engine & benchmarks](#fast-engine--benchmarks)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -53,6 +54,54 @@ The GUI allows fine-tuning of critical parameters. Parameters and their function
 - **Learning rate**: Float value multiplied by SGD deltas to speed/slow learning. Must be at least 0, is scaled automatically by mini-batch size.
 
 The model is saved in `multilayer-perceptron.bin` according to the `save_multilayerperceptron` in [`file.c`](util/file.c). Use the `load_multilayerperceptron` in the `main` function to load a model from file and continue training.
+
+## Fast engine & benchmarks
+
+`fast/` contains a from-scratch, allocation-free rewrite of the training loop
+with interchangeable compute backends, from plain C up to AVX-512, ARM NEON
+(Apple Silicon), BLAS (OpenBLAS / Apple Accelerate) and CUDA. It trains **the
+same network as the original code**: with the same seed the initial weights
+are bit-identical and the shuffling is identical, and `nntest` checks that
+every backend's weights match the original `sgd()` after training (max
+difference ~1e-5). See [BENCHMARKS.md](BENCHMARKS.md) for results.
+
+| backend   | what it is |
+|-----------|------------|
+| `scalar`  | plain C: contiguous memory, mini-batch as GEMMs, no per-sample malloc, vectorisation disabled |
+| `autovec` | the same C, auto-vectorised by the compiler for the host CPU |
+| `avx2`    | hand-written AVX2+FMA register-blocked GEMM tiles, vectorised sigmoid |
+| `avx512`  | the same template instantiated for AVX-512 (32 zmm registers, bigger tiles) |
+| `neon`    | the same template for AArch64 NEON: Apple M1-M4, Graviton, Raspberry Pi |
+| `blas`    | three `sgemm` calls per layer; OpenBLAS on Linux, Accelerate (AMX unit) on macOS |
+| `cuda`    | the whole SGD step on the GPU, captured once as a CUDA graph and replayed per batch |
+
+`--threads N` splits the SIMD/BLAS kernels across cores (OpenMP); it only kicks
+in when a kernel call is big enough to benefit.
+
+### Building (Linux / macOS)
+
+```
+make                      # build/nnbench, build/baseline (original code), build/nntest
+make test                 # correctness tests
+make CUDA=1 BUILD=build-cuda      # + CUDA backend (needs nvcc)
+make CUDA_EMU=1           # CUDA backend on a CPU emulator, for testing without a GPU
+make CROSS=aarch64        # ARM64 Linux cross build (run under qemu-aarch64)
+```
+
+On a Mac with Apple Silicon `make` picks the `neon` and Accelerate-backed `blas`
+backends automatically (`brew install libomp` for `--threads`).
+
+### Running
+
+```
+./build/nnbench --list
+./build/nnbench --backend avx512 --layers 784,30,10 --batch 10 --epochs 30 --lr 3
+./build/nnbench --backend cuda --layers 784,256,128,10 --batch 32 --lr 0.5 --save model.bin
+./build/baseline --layers 784,30,10 --batch 10 --epochs 2      # the original code, headless
+bench/run_benchmarks.sh [--with-original]                      # full benchmark table
+```
+
+Models are saved and loaded in the same `.bin` format as the GUI build.
 
 ## Contributing
 
