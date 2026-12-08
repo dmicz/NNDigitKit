@@ -363,3 +363,7 @@ MigrationBackup/
 FodyWeavers.xsd
 /imgui.ini
 /multilayer-perceptron.bin
+
+# headless builds (Makefile)
+/build/
+/build-*/
