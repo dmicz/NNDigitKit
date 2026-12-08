@@ -33,9 +33,11 @@
 
 #define TMAX 6
 
-/* min work (MACs) before a kernel bothers to go multi-threaded */
+/* Min work (MACs) before a kernel goes multi-threaded: ~8 us single-threaded.
+ * Below this, team start-up, barriers and moving W/A between cores cost more
+ * than the split saves (measured: 784-30-10 at batch 10 got 1.5x SLOWER). */
 #ifndef NN_PAR_MIN_WORK
-#define NN_PAR_MIN_WORK 60000L
+#define NN_PAR_MIN_WORK 1000000L
 #endif
 
 FORCE_INLINE VEC vsigmoid(VEC z) {
@@ -177,10 +179,18 @@ static void KN(fwd)(int B, int n, int kp, const float* A, int lda, const float* 
 		} \
 	} while (0)
 	if (nn_threads > 1 && (long)B * n * kp >= NN_PAR_MIN_WORK) {
+		/* Threads split W by row-tiles (bj) and keep the same split in upd(), so
+		 * each thread's slice of W stays in its own L2 between the forward pass
+		 * and the update instead of migrating between cores every batch. */
 #pragma omp parallel
 		{
 #pragma omp for schedule(static)
-			for (int t = 0; t < ntiles; t++) FWD_TILE(t);
+			for (int bj = 0; bj < nbj; bj++)
+				for (int bi = 0; bi < nbi; bi++) {
+					const int i0 = bi * NT_MR, j0 = bj * NT_NR;
+					KN(nt_block)(MIN(NT_MR, B - i0), MIN(NT_NR, n - j0), kp, A + (size_t)i0 * lda, lda,
+						W + (size_t)j0 * ldw, ldw, Out + (size_t)i0 * ldo + j0, ldo);
+				}
 #pragma omp for schedule(static)
 			for (int i = 0; i < B; i++) KN(fwd_rows)(i, i + 1, n, bias, Out, ldo);
 		}
@@ -226,8 +236,15 @@ static void KN(upd)(int B, int n, int kp, const float* D, int ldd, const float* 
 			W + (size_t)j0 * ldw + c0, ldw); \
 	} while (0)
 	if (nn_threads > 1 && (long)B * n * kp >= NN_PAR_MIN_WORK) {
+#if NT_NR == TN_NR
+		/* same row-tile ownership as fwd() */
+#pragma omp parallel for schedule(static)
+		for (int bj = 0; bj < nbj; bj++)
+			for (int bc = 0; bc < nbc; bc++) UPD_TILE(bj * nbc + bc);
+#else
 #pragma omp parallel for schedule(static)
 		for (int t = 0; t < nbj * nbc; t++) UPD_TILE(t);
+#endif
 	}
 	else {
 		for (int t = 0; t < nbj * nbc; t++) UPD_TILE(t);

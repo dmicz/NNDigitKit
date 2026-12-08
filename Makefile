@@ -10,6 +10,8 @@
 #   make BLAS=0          build without the BLAS backend
 #   make OMP=0           build without OpenMP threading
 #   make CROSS=aarch64   cross-compile for 64-bit ARM Linux (test NEON under qemu)
+#   make CUDA_EMU=1      build the CUDA backend against tests/cuda_emu.h, a CPU
+#                        emulator, so its kernels can be tested without a GPU
 #
 # On macOS (Apple Silicon) the NEON and Accelerate backends are selected
 # automatically; install libomp from Homebrew for multi-threading.
@@ -95,6 +97,14 @@ ifeq ($(BLAS),1)
   endif
 endif
 
+CUDA_EMU ?= 0
+ifeq ($(CUDA_EMU),1)
+  BUILD   := build-cudaemu
+  CFLAGS  += -DNN_HAVE_CUDA
+  CUDA_OBJ := $(BUILD)/cuda_backend.o
+  LDLIBS  += -lstdc++
+endif
+
 ifeq ($(CUDA),1)
   CFLAGS  += -DNN_HAVE_CUDA
   CUDA_OBJ := $(BUILD)/cuda_backend.o
@@ -141,9 +151,15 @@ $(BUILD)/kernels_neon.o: fast/kernels_neon.c fast/kernels_simd.inc fast/nn.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(NATIVE) -c $< -o $@
 
+ifeq ($(CUDA_EMU),1)
+$(BUILD)/cuda_backend.o: fast/cuda_backend.cu fast/nn.h tests/cuda_emu.h
+	@mkdir -p $(dir $@)
+	$(CXX) -O2 -std=c++17 -x c++ -Ifast -DNN_HAVE_CUDA -DNN_CUDA_EMULATE -c $< -o $@
+else
 $(BUILD)/cuda_backend.o: fast/cuda_backend.cu fast/nn.h
 	@mkdir -p $(dir $@)
 	$(NVCC) -O3 -std=c++14 $(CUDA_ARCH) -Ifast -DNN_HAVE_CUDA -c $< -o $@
+endif
 
 $(BUILD)/orig/%.o: %.c
 	@mkdir -p $(dir $@)
